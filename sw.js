@@ -1,7 +1,7 @@
 /* Service Worker: Schul-Handbuch
    Strategie: sofort aus dem Cache antworten, im Hintergrund aktualisieren.
    Bei neuer App-Version den Namen von CACHE erhöhen (z. B. v2). */
-const CACHE = 'schul-handbuch-v2';
+const CACHE = 'schul-handbuch-v3';
 
 const LOCAL = [
   './',

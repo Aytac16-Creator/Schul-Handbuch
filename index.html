@@ -181,10 +181,10 @@ select.fld{-webkit-appearance:none;appearance:none}
       <button id="qclear" class="ib hidden" data-a="clear-search" aria-label="Suche leeren"><i data-lucide="x"></i></button>
     </div>
     <div class="actions">
-      <button class="pill" data-a="open-add"><i data-lucide="plus"></i>Kachel</button>
+      <button class="pill" data-a="open-add"><i data-lucide="plus"></i>Neu anlegen</button>
       <button class="pill" data-a="open-file-top"><i data-lucide="paperclip"></i>Foto oder Datei</button>
-      <button class="pill" data-a="open-import"><i data-lucide="clipboard-paste"></i>Sortierten Text einfügen</button>
-      <button class="pill" data-a="open-backup"><i data-lucide="archive"></i>Backup</button>
+      <button class="pill" data-a="open-import"><i data-lucide="clipboard-paste"></i>Text einfügen</button>
+      <button class="pill" data-a="open-backup"><i data-lucide="archive"></i>Sichern</button>
     </div>
     <div id="info" aria-live="polite"></div>
   </div>
@@ -366,7 +366,7 @@ select.fld{-webkit-appearance:none;appearance:none}
       h += '<button class="addbtn" data-a="clear-done" data-b="' + b.id + '">' + icon('check') + 'Erledigte entfernen</button>';
     }
     h += attHtml(b, atts, ed, q);
-    if (ed) h += '<button class="dangerlink" data-a="del-block" data-b="' + b.id + '">Kachel löschen</button>';
+    if (ed) h += '<button class="dangerlink" data-a="del-block" data-b="' + b.id + '">Bereich löschen</button>';
     return h + '</article>';
   }
 
@@ -390,9 +390,9 @@ select.fld{-webkit-appearance:none;appearance:none}
       empty.classList.remove('hidden');
       empty.innerHTML = q
         ? '<p>Nichts gefunden für „' + esc(query.trim()) + '“.</p>'
-        : '<p>Noch keine Kacheln vorhanden.</p><div class="btnrow"><button class="sec" data-a="restore">Standard-Kacheln laden</button><button class="sec" data-a="open-add">Neue Kachel</button></div>';
+        : '<p>Noch keine Bereiche vorhanden.</p><div class="btnrow"><button class="sec" data-a="restore">Standard-Bereiche laden</button><button class="sec" data-a="open-add">Neu anlegen</button></div>';
     } else empty.classList.add('hidden');
-    $('#info').textContent = q ? (shown + (shown === 1 ? ' Kachel mit Treffern' : ' Kacheln mit Treffern')) : '';
+    $('#info').textContent = q ? (shown + (shown === 1 ? ' Bereich mit Treffern' : ' Bereiche mit Treffern')) : '';
     $('#qclear').classList.toggle('hidden', !query);
     board.querySelectorAll('textarea').forEach(autosize);
     refreshIcons();
@@ -423,16 +423,16 @@ select.fld{-webkit-appearance:none;appearance:none}
       COLORS.map(function (c, i) { return '<button class="sw acc-' + c + (i === 0 ? ' on' : '') + '" data-a="nb-color" data-v="' + c + '" aria-label="' + COLOR_NAMES[c] + '">' + icon('check') + '</button>'; }).join('') +
       '</div><div class="flab">Symbol</div><div class="icons">' +
       ICONS.map(function (n, i) { return '<button data-a="nb-icon" data-v="' + n + '" class="' + (i === 0 ? 'on' : '') + '" aria-label="' + n + '">' + icon(n) + '</button>'; }).join('') +
-      '</div><button class="primary" data-a="nb-create">Kachel anlegen</button>';
-    openSheet('Neue Kachel', b);
+      '</div><button class="primary" data-a="nb-create">Bereich anlegen</button>';
+    openSheet('Neuer Bereich', b);
   }
   function pick(sel, el) { sheetRoot.querySelectorAll(sel).forEach(function (x) { x.classList.toggle('on', x === el); }); }
 
   function openImport() {
     var opts = '<option value="auto">Automatisch nach Überschriften</option>' +
       state.blocks.map(function (b) { return '<option value="' + b.id + '">' + esc(b.title) + '</option>'; }).join('');
-    openSheet('Sortierten Text einfügen',
-      '<p class="hint">Füge den sortierten Text aus Claude ein. Überschriften mit ## wählen die Kachel, Zeilen wie „Bezeichnung: Wert“ füllen die Einträge. Bei Checklisten zählt jede Zeile als Punkt.</p>' +
+    openSheet('Text aus Claude einfügen',
+      '<p class="hint">Füge den sortierten Text aus Claude ein. Überschriften mit ## wählen den Bereich, Zeilen wie „Bezeichnung: Wert“ füllen die Einträge. Bei Checklisten zählt jede Zeile als Punkt.</p>' +
       '<div class="flab">Ziel</div><select id="im-target" class="fld">' + opts + '</select>' +
       '<div class="flab">Text</div><textarea id="im-text" class="fld" rows="9" placeholder="## Ansprechpartner&#10;Hausmeister: Name, Durchwahl"></textarea>' +
       '<div class="btnrow"><button class="sec" data-a="im-paste">Aus Zwischenablage</button><button class="sec" data-a="im-prompt">Prompt für Claude kopieren</button></div>' +
@@ -440,8 +440,8 @@ select.fld{-webkit-appearance:none;appearance:none}
   }
 
   function openBackup() {
-    openSheet('Backup & Sync',
-      '<p class="hint">Speichert alle Kacheln samt Fotos und Dateien als .json Datei, um den Stand zwischen iPhone und iPad zu übertragen. Mit vielen Fotos wird die Datei groß. Die Datei enthält deine privaten Daten, gib sie nicht weiter.</p>' +
+    openSheet('Sichern & Übertragen',
+      '<p class="hint">Speichert alle Bereiche samt Fotos und Dateien als .json Datei, um den Stand zwischen iPhone und iPad zu übertragen. Mit vielen Fotos wird die Datei groß. Die Datei enthält deine privaten Daten, gib sie nicht weiter.</p>' +
       '<div class="btnrow"><button class="sec" data-a="export">Exportieren</button><button class="sec" data-a="import-file">Datei importieren</button></div>' +
       '<p class="hint" style="margin-top:14px">Beim Import werden alle aktuellen Daten ersetzt.</p>' +
       '<div class="flab">Installation</div><p class="hint">In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Nur so löscht Safari deine Daten nicht nach 7 Tagen ohne Nutzung. Danach funktioniert die App auch ohne Empfang.</p>' +
@@ -496,8 +496,8 @@ select.fld{-webkit-appearance:none;appearance:none}
       return '- ' + b.title + (b.type === 'checklist' ? ' (Checkliste: eine Zeile pro Punkt, jeweils mit "- " am Anfang)' : '');
     }).join('\n');
     return 'Lies die angehängten Fotos oder Texte und sortiere alle Informationen für mein Schul-Handbuch.\n' +
-      'Antworte nur mit reinem Text in diesem Format:\n## Name der Kachel\nBezeichnung: Wert\n\n' +
-      'Verwende genau diese Kacheln als Überschriften:\n' + names +
+      'Antworte nur mit reinem Text in diesem Format:\n## Name des Bereichs\nBezeichnung: Wert\n\n' +
+      'Verwende genau diese Bereiche als Überschriften:\n' + names +
       '\n\nWas nirgends passt, kommt unter "## Sonstiges". Keine Erklärungen und keine weitere Formatierung.';
   }
 
@@ -649,9 +649,9 @@ select.fld{-webkit-appearance:none;appearance:none}
     if (!list.length) return;
     if (!db) { toast('Dateispeicher ist auf diesem Gerät nicht verfügbar.'); return; }
     if (pendingBlock) { var id = pendingBlock; pendingBlock = null; addFiles(list, id); return; }
-    if (!state.blocks.length) { toast('Bitte zuerst eine Kachel anlegen.'); return; }
+    if (!state.blocks.length) { toast('Bitte zuerst einen Bereich anlegen.'); return; }
     pendingFiles = list; pickMode = {type: 'add'};
-    openPick('In welche Kachel?', list.length === 1 ? '1 Datei ausgewählt.' : list.length + ' Dateien ausgewählt.');
+    openPick('In welchen Bereich?', list.length === 1 ? '1 Datei ausgewählt.' : list.length + ' Dateien ausgewählt.');
   });
 
   /* ---------- Export / Import (JSON) ---------- */
@@ -669,7 +669,7 @@ select.fld{-webkit-appearance:none;appearance:none}
     })).then(function (list) { return {v: 2, blocks: state.blocks, files: list.filter(Boolean)}; });
   }
   function exportJson() {
-    if (files.length) toast('Backup wird erstellt ...');
+    if (files.length) toast('Sicherung wird erstellt ...');
     buildExport().then(function (obj) {
       var json = JSON.stringify(obj, null, files.length ? 0 : 2);
       var name = 'schul-handbuch-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -681,14 +681,14 @@ select.fld{-webkit-appearance:none;appearance:none}
         var url = URL.createObjectURL(file), a = document.createElement('a');
         a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-        toast('Backup erstellt.');
+        toast('Sicherung erstellt.');
       };
       if (viaShare) {
         navigator.share({files: [file], title: name}).catch(function (err) {
           if (!err || err.name !== 'AbortError') fallback();
         });
       } else fallback();
-    }).catch(function () { toast('Backup fehlgeschlagen.'); });
+    }).catch(function () { toast('Sicherung fehlgeschlagen.'); });
   }
   function cleanFiles(arr, blocks) {
     if (!Array.isArray(arr)) return [];
@@ -727,7 +727,7 @@ select.fld{-webkit-appearance:none;appearance:none}
       if (!confirm('Alle aktuellen Daten durch den Inhalt dieser Datei ersetzen?')) return;
       var list = cleanFiles(raw.files, c.blocks);
       state = c; editing = {}; save();
-      restoreFiles(list).then(function () { closeSheet(); render(); toast('Backup geladen.'); });
+      restoreFiles(list).then(function () { closeSheet(); render(); toast('Sicherung geladen.'); });
     };
     r.readAsText(f); ev.target.value = '';
   });
@@ -750,7 +750,7 @@ select.fld{-webkit-appearance:none;appearance:none}
         break;
       case 'file-open': if (viewing) window.open(viewing.url, '_blank'); break;
       case 'file-share': shareFile(); break;
-      case 'file-move': if (viewing) { pickMode = {type: 'move', id: viewing.meta.id}; openPick('Verschieben nach', 'Neue Kachel wählen.'); } break;
+      case 'file-move': if (viewing) { pickMode = {type: 'move', id: viewing.meta.id}; openPick('Verschieben nach', 'Neuen Bereich wählen.'); } break;
       case 'file-delete': if (viewing) deleteFile(viewing.meta.id, true); break;
       case 'close-sheet': closeSheet(); break;
       case 'clear-search': query = ''; qInput.value = ''; render(); qInput.focus(); break;
@@ -814,12 +814,12 @@ select.fld{-webkit-appearance:none;appearance:none}
         if (!txt.trim()) { toast('Bitte zuerst Text einfügen.'); break; }
         var res = parseSorted(txt, $('#im-target').value);
         save(); closeSheet(); render();
-        toast(res.count ? res.count + ' Einträge in ' + res.blocks + (res.blocks === 1 ? ' Kachel' : ' Kacheln') + ' übernommen.' : 'Nichts übernommen.');
+        toast(res.count ? res.count + ' Einträge in ' + res.blocks + (res.blocks === 1 ? ' Bereich' : ' Bereiche') + ' übernommen.' : 'Nichts übernommen.');
         break;
       case 'export': exportJson(); break;
       case 'import-file': $('#file').click(); break;
       case 'reset':
-        if (confirm('Wirklich alle Daten löschen und mit leeren Standard-Kacheln neu beginnen?')) {
+        if (confirm('Wirklich alle Daten löschen und mit leeren Standard-Bereichen neu beginnen?')) {
           state = defaults(); editing = {}; wipeFiles(); save(); closeSheet(); render(); toast('Zurückgesetzt.');
         }
         break;
