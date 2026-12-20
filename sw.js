@@ -1,7 +1,7 @@
 /* Service Worker: Schul-Handbuch
    Strategie: sofort aus dem Cache antworten, im Hintergrund aktualisieren.
    Bei neuer App-Version den Namen von CACHE erhöhen (z. B. v2). */
-const CACHE = 'schul-handbuch-v1';
+const CACHE = 'schul-handbuch-v2';
 
 const LOCAL = [
   './',
@@ -21,7 +21,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.allSettled([
-      ...LOCAL.map((url) => cache.add(url)),
+      ...LOCAL.map((url) => cache.add(new Request(url, { cache: 'reload' }))),
       ...CDN.map(async (url) => {
         const res = await fetch(url, { mode: 'no-cors' });
         await cache.put(url, res);

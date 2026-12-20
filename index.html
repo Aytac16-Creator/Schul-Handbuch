@@ -151,6 +151,18 @@ select.fld{-webkit-appearance:none;appearance:none}
 .icons button{min-height:44px;border-radius:12px;background:var(--field);border:1.5px solid transparent;display:grid;place-items:center}
 .icons button.on{border-color:var(--blue);color:var(--blue)}
 
+/* Anhänge */
+.atts{display:flex;flex-wrap:wrap;gap:12px;padding:12px 14px;border-top:1px solid var(--sep)}
+.att{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;padding:0;background:transparent;text-align:center}
+.att-t{width:84px;height:84px;border-radius:12px;overflow:hidden;background:var(--field);border:1px solid var(--sep);display:grid;place-items:center;color:var(--label2)}
+.att-t img{width:100%;height:100%;object-fit:cover}
+.att-n{font-size:12px;color:var(--label2);width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att-row{border-top:1px solid var(--sep)}
+.pick{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.pickbtn{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:12px;background:var(--field);border:1px solid var(--sep);text-align:left;font-weight:600;width:100%}
+.viewimg{width:100%;display:block;border-radius:12px;border:1px solid var(--sep)}
+.viewfile{display:grid;place-items:center;height:120px;border-radius:12px;background:var(--field);color:var(--label2)}
+.viewfile .lucide{width:44px;height:44px}
 #toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#222;color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%)}
 @media (prefers-color-scheme:dark){#toast{background:#f5f5f7;color:#111}}
@@ -170,6 +182,7 @@ select.fld{-webkit-appearance:none;appearance:none}
     </div>
     <div class="actions">
       <button class="pill" data-a="open-add"><i data-lucide="plus"></i>Kachel</button>
+      <button class="pill" data-a="open-file-top"><i data-lucide="paperclip"></i>Foto oder Datei</button>
       <button class="pill" data-a="open-import"><i data-lucide="clipboard-paste"></i>Sortierten Text einfügen</button>
       <button class="pill" data-a="open-backup"><i data-lucide="archive"></i>Backup</button>
     </div>
@@ -186,6 +199,7 @@ select.fld{-webkit-appearance:none;appearance:none}
 <div id="sheet-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file" accept=".json,application/json" class="hidden">
+<input type="file" id="attach" accept="image/*,application/pdf,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt" multiple class="hidden">
 
 <script>
 (function () {
@@ -199,6 +213,7 @@ select.fld{-webkit-appearance:none;appearance:none}
   var $ = function (s) { return document.querySelector(s); };
   var board = $('#board'), qInput = $('#q'), sheetRoot = $('#sheet-root');
   var state, query = '', editing = {}, saveTimer = null;
+  var files = [], db = null, pendingFiles = null, pendingBlock = null, pickMode = null, viewing = null, curUrl = null;
 
   /* ---------- Hilfsfunktionen ---------- */
   function uid() { return Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3); }
@@ -298,7 +313,7 @@ select.fld{-webkit-appearance:none;appearance:none}
   /* ---------- Rendering ---------- */
   function entryText(b, e) { return b.type === 'checklist' ? e.text : (e.label + ' ' + e.value); }
 
-  function cardHtml(b, entries, ed, q) {
+  function cardHtml(b, entries, atts, ed, q) {
     var isList = b.type === 'checklist';
     var open = isList ? b.entries.filter(function (e) { return !e.done; }).length : 0;
     var h = '<article class="card acc-' + b.color + '" data-card="' + b.id + '">';
@@ -350,6 +365,7 @@ select.fld{-webkit-appearance:none;appearance:none}
       h += '<button class="addbtn" data-a="add-entry" data-b="' + b.id + '">' + icon('plus') + 'Punkt hinzufügen</button>';
       h += '<button class="addbtn" data-a="clear-done" data-b="' + b.id + '">' + icon('check') + 'Erledigte entfernen</button>';
     }
+    h += attHtml(b, atts, ed, q);
     if (ed) h += '<button class="dangerlink" data-a="del-block" data-b="' + b.id + '">Kachel löschen</button>';
     return h + '</article>';
   }
@@ -357,15 +373,16 @@ select.fld{-webkit-appearance:none;appearance:none}
   function render() {
     var q = query.trim().toLowerCase(), shown = 0, html = '';
     state.blocks.forEach(function (b) {
-      var ed = !!editing[b.id], entries = b.entries;
+      var ed = !!editing[b.id], entries = b.entries, atts = filesOf(b.id);
       if (q && !ed) {
         var titleHit = b.title.toLowerCase().indexOf(q) >= 0;
         if (!titleHit) {
           entries = b.entries.filter(function (e) { return entryText(b, e).toLowerCase().indexOf(q) >= 0; });
-          if (!entries.length) return;
+          atts = atts.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0; });
+          if (!entries.length && !atts.length) return;
         }
       }
-      shown++; html += cardHtml(b, entries, ed, q ? query.trim() : '');
+      shown++; html += cardHtml(b, entries, atts, ed, q ? query.trim() : '');
     });
     board.innerHTML = html;
     var empty = $('#empty');
@@ -390,7 +407,11 @@ select.fld{-webkit-appearance:none;appearance:none}
     document.body.classList.add('lock');
     refreshIcons();
   }
-  function closeSheet() { sheetRoot.innerHTML = ''; document.body.classList.remove('lock'); }
+  function closeSheet() {
+    sheetRoot.innerHTML = ''; document.body.classList.remove('lock');
+    if (curUrl) { var u = curUrl; curUrl = null; setTimeout(function () { URL.revokeObjectURL(u); }, 60000); }
+    viewing = null;
+  }
 
   var draft = null;
   function openAdd() {
@@ -420,7 +441,7 @@ select.fld{-webkit-appearance:none;appearance:none}
 
   function openBackup() {
     openSheet('Backup & Sync',
-      '<p class="hint">Speichert alle Kacheln als .json Datei, um den Stand zwischen iPhone und iPad zu übertragen. Die Datei enthält deine privaten Daten, gib sie nicht weiter.</p>' +
+      '<p class="hint">Speichert alle Kacheln samt Fotos und Dateien als .json Datei, um den Stand zwischen iPhone und iPad zu übertragen. Mit vielen Fotos wird die Datei groß. Die Datei enthält deine privaten Daten, gib sie nicht weiter.</p>' +
       '<div class="btnrow"><button class="sec" data-a="export">Exportieren</button><button class="sec" data-a="import-file">Datei importieren</button></div>' +
       '<p class="hint" style="margin-top:14px">Beim Import werden alle aktuellen Daten ersetzt.</p>' +
       '<div class="flab">Installation</div><p class="hint">In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Nur so löscht Safari deine Daten nicht nach 7 Tagen ohne Nutzung. Danach funktioniert die App auch ohne Empfang.</p>' +
@@ -480,35 +501,233 @@ select.fld{-webkit-appearance:none;appearance:none}
       '\n\nWas nirgends passt, kommt unter "## Sonstiges". Keine Erklärungen und keine weitere Formatierung.';
   }
 
-  /* ---------- Export / Import (JSON) ---------- */
-  function exportJson() {
-    var name = 'schul-handbuch-' + new Date().toISOString().slice(0, 10) + '.json';
-    var file;
-    try { file = new File([JSON.stringify(state, null, 2)], name, {type: 'application/json'}); }
-    catch (e) { file = new Blob([JSON.stringify(state, null, 2)], {type: 'application/json'}); }
-    var viaShare = navigator.canShare && file instanceof File && navigator.canShare({files: [file]});
-    var fallback = function () {
-      var url = URL.createObjectURL(file), a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      toast('Backup erstellt.');
-    };
-    if (viaShare) {
-      navigator.share({files: [file], title: name}).catch(function (err) {
-        if (!err || err.name !== 'AbortError') fallback();
+  /* ---------- Dateispeicher (IndexedDB) ---------- */
+  function openDB() {
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) { rej(new Error('no idb')); return; }
+      var r = indexedDB.open('schulhandbuch-files', 1);
+      r.onupgradeneeded = function () {
+        r.result.createObjectStore('meta', {keyPath: 'id'});
+        r.result.createObjectStore('blobs', {keyPath: 'id'});
+      };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function req(r) { return new Promise(function (res, rej) { r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
+  function done(t) { return new Promise(function (res, rej) { t.oncomplete = function () { res(); }; t.onerror = t.onabort = function () { rej(t.error); }; }); }
+  function dbAllMeta() { return req(db.transaction('meta').objectStore('meta').getAll()); }
+  function dbBlob(id) { return req(db.transaction('blobs').objectStore('blobs').get(id)).then(function (r) { return r ? r.blob : null; }); }
+  function dbPut(meta, blob) {
+    var t = db.transaction(['meta', 'blobs'], 'readwrite');
+    t.objectStore('meta').put(meta);
+    if (blob) t.objectStore('blobs').put({id: meta.id, blob: blob});
+    return done(t);
+  }
+  function dbDelete(id) {
+    var t = db.transaction(['meta', 'blobs'], 'readwrite');
+    t.objectStore('meta').delete(id); t.objectStore('blobs').delete(id);
+    return done(t);
+  }
+  function dbClear() {
+    var t = db.transaction(['meta', 'blobs'], 'readwrite');
+    t.objectStore('meta').clear(); t.objectStore('blobs').clear();
+    return done(t);
+  }
+  function wipeFiles() { files = []; if (db) dbClear().catch(function () {}); }
+  function filesOf(blockId) { return files.filter(function (f) { return f.blockId === blockId; }); }
+  function fileMeta(id) { return files.filter(function (f) { return f.id === id; })[0]; }
+  function fileIcon(m) { return /pdf|text/.test(m.type) ? 'file-text' : (/^image\//.test(m.type) ? 'image' : 'file'); }
+  function fmtSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+  function attHtml(b, atts, ed, q) {
+    var h = '';
+    if (atts.length) {
+      if (!ed) {
+        h += '<div class="atts">' + atts.map(function (a) {
+          return '<button class="att" data-a="open-file" data-fid="' + a.id + '"><span class="att-t">' +
+            (a.thumb ? '<img src="' + a.thumb + '" alt="">' : icon(fileIcon(a))) +
+            '</span><span class="att-n">' + hl(a.name, q) + '</span></button>';
+        }).join('') + '</div>';
+      } else {
+        atts.forEach(function (a) {
+          h += '<div class="erow att-row"><div class="efields"><div class="val">' + esc(a.name) + '</div><div class="sub">' + fmtSize(a.size) + '</div></div>' +
+            '<button class="ib danger" data-a="del-file" data-fid="' + a.id + '" aria-label="Anhang löschen">' + icon('trash-2') + '</button></div>';
+        });
+      }
+    }
+    if (ed) h += '<button class="addbtn" data-a="add-file" data-b="' + b.id + '">' + icon('paperclip') + 'Foto oder Datei hinzufügen</button>';
+    return h;
+  }
+
+  function shrinkImage(f) {
+    return new Promise(function (res) {
+      var url = URL.createObjectURL(f), im = new Image();
+      im.onload = function () {
+        try {
+          var w = im.naturalWidth, h = im.naturalHeight, s1 = Math.min(1, 1600 / Math.max(w, h));
+          var c = document.createElement('canvas'); c.width = Math.round(w * s1); c.height = Math.round(h * s1);
+          var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          var s2 = Math.min(1, 160 / Math.max(w, h)), t = document.createElement('canvas');
+          t.width = Math.max(1, Math.round(w * s2)); t.height = Math.max(1, Math.round(h * s2));
+          var tx = t.getContext('2d'); tx.fillStyle = '#fff'; tx.fillRect(0, 0, t.width, t.height); tx.drawImage(im, 0, 0, t.width, t.height);
+          var thumb = t.toDataURL('image/jpeg', 0.7);
+          c.toBlob(function (blob) { URL.revokeObjectURL(url); res({blob: blob || f, thumb: thumb, type: blob ? 'image/jpeg' : f.type}); }, 'image/jpeg', 0.82);
+        } catch (e) { URL.revokeObjectURL(url); res({blob: f, thumb: null, type: f.type}); }
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); res({blob: f, thumb: null, type: f.type}); };
+      im.src = url;
+    });
+  }
+  function fileName(f, r) {
+    var name = f.name || 'Datei', isImg = /^image\//.test(r.type || f.type || '');
+    if (isImg && (!f.name || /^image\.(jpe?g|png|heic)$/i.test(f.name))) {
+      name = 'Foto ' + new Date().toLocaleString('de-DE', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}).replace(',', '');
+    }
+    if (r.type === 'image/jpeg' && !/\.jpe?g$/i.test(name)) name = name.replace(/\.[^.\s]{1,5}$/, '') + '.jpg';
+    return name;
+  }
+  function addFiles(list, blockId) {
+    if (!db) { toast('Dateispeicher ist auf diesem Gerät nicht verfügbar.'); return; }
+    var ok = 0, skipped = 0;
+    toast('Wird gespeichert ...');
+    list.reduce(function (p, f) {
+      return p.then(function () {
+        if (f.size > 30 * 1048576) { skipped++; return; }
+        var task = /^image\//.test(f.type) ? shrinkImage(f) : Promise.resolve({blob: f, thumb: null, type: f.type});
+        return task.then(function (r) {
+          var meta = {id: uid() + uid(), blockId: blockId, name: fileName(f, r), type: r.type || f.type || 'application/octet-stream',
+            size: r.blob.size, added: Date.now(), thumb: r.thumb || null};
+          return dbPut(meta, r.blob).then(function () { files.push(meta); ok++; });
+        }).catch(function () { skipped++; });
       });
-    } else fallback();
+    }, Promise.resolve()).then(function () {
+      render();
+      toast((ok === 1 ? '1 Datei' : ok + ' Dateien') + ' gespeichert' + (skipped ? ', ' + skipped + ' nicht (zu groß oder Speicher voll)' : '') + '.');
+    });
+  }
+  function openPick(title, hint) {
+    openSheet(title, '<p class="hint">' + esc(hint) + '</p><div class="pick">' + state.blocks.map(function (b) {
+      return '<button class="pickbtn acc-' + b.color + '" data-a="pick-block" data-b="' + b.id + '"><span class="chip">' + icon(b.icon) + '</span><span>' + esc(b.title) + '</span></button>';
+    }).join('') + '</div>');
+  }
+  function openFile(id) {
+    var m = fileMeta(id); if (!m || !db) return;
+    dbBlob(id).then(function (blob) {
+      if (!blob) { toast('Datei nicht gefunden.'); return; }
+      var url = URL.createObjectURL(blob);
+      openSheet(m.name,
+        (/^image\//.test(m.type) ? '<img class="viewimg" src="' + url + '" alt="' + esc(m.name) + '">' : '<div class="viewfile">' + icon(fileIcon(m)) + '</div>') +
+        '<p class="hint" style="margin-top:10px">' + esc(fmtSize(m.size)) + '</p>' +
+        '<div class="btnrow"><button class="sec" data-a="file-open">Öffnen</button><button class="sec" data-a="file-share">Teilen / Sichern</button></div>' +
+        '<div class="btnrow"><button class="sec" data-a="file-move">Verschieben</button><button class="sec danger" data-a="file-delete">Löschen</button></div>');
+      curUrl = url; viewing = {meta: m, blob: blob, url: url};
+    }).catch(function () { toast('Datei konnte nicht geöffnet werden.'); });
+  }
+  function shareFile() {
+    if (!viewing) return;
+    var m = viewing.meta, file = null;
+    try { file = new File([viewing.blob], m.name, {type: m.type}); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: m.name}).catch(function () {}); return; }
+    var a = document.createElement('a'); a.href = viewing.url; a.download = m.name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function deleteFile(id, fromViewer) {
+    if (!confirm('Diesen Anhang löschen?')) return;
+    dbDelete(id).then(function () {
+      files = files.filter(function (f) { return f.id !== id; });
+      if (fromViewer) closeSheet();
+      render(); toast('Gelöscht.');
+    }).catch(function () { toast('Löschen nicht möglich.'); });
+  }
+  function moveFile(id, blockId) {
+    var m = fileMeta(id); if (!m) return;
+    m.blockId = blockId;
+    dbPut(m, null).then(function () { closeSheet(); render(); toast('Verschoben.'); }).catch(function () { toast('Verschieben nicht möglich.'); });
+  }
+  $('#attach').addEventListener('change', function (ev) {
+    var list = Array.prototype.slice.call(ev.target.files || []);
+    if (!list.length) return;
+    if (!db) { toast('Dateispeicher ist auf diesem Gerät nicht verfügbar.'); return; }
+    if (pendingBlock) { var id = pendingBlock; pendingBlock = null; addFiles(list, id); return; }
+    if (!state.blocks.length) { toast('Bitte zuerst eine Kachel anlegen.'); return; }
+    pendingFiles = list; pickMode = {type: 'add'};
+    openPick('In welche Kachel?', list.length === 1 ? '1 Datei ausgewählt.' : list.length + ' Dateien ausgewählt.');
+  });
+
+  /* ---------- Export / Import (JSON) ---------- */
+  function blobToDataURL(b) {
+    return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; r.readAsDataURL(b); });
+  }
+  function buildExport() {
+    return Promise.all(files.map(function (m) {
+      return dbBlob(m.id).then(function (b) {
+        if (!b) return null;
+        return blobToDataURL(b).then(function (d) {
+          return {id: m.id, blockId: m.blockId, name: m.name, type: m.type, size: m.size, added: m.added, thumb: m.thumb, data: d};
+        });
+      });
+    })).then(function (list) { return {v: 2, blocks: state.blocks, files: list.filter(Boolean)}; });
+  }
+  function exportJson() {
+    if (files.length) toast('Backup wird erstellt ...');
+    buildExport().then(function (obj) {
+      var json = JSON.stringify(obj, null, files.length ? 0 : 2);
+      var name = 'schul-handbuch-' + new Date().toISOString().slice(0, 10) + '.json';
+      var file;
+      try { file = new File([json], name, {type: 'application/json'}); }
+      catch (e) { file = new Blob([json], {type: 'application/json'}); }
+      var viaShare = navigator.canShare && file instanceof File && navigator.canShare({files: [file]});
+      var fallback = function () {
+        var url = URL.createObjectURL(file), a = document.createElement('a');
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        toast('Backup erstellt.');
+      };
+      if (viaShare) {
+        navigator.share({files: [file], title: name}).catch(function (err) {
+          if (!err || err.name !== 'AbortError') fallback();
+        });
+      } else fallback();
+    }).catch(function () { toast('Backup fehlgeschlagen.'); });
+  }
+  function cleanFiles(arr, blocks) {
+    if (!Array.isArray(arr)) return [];
+    var ids = {}; blocks.forEach(function (b) { ids[b.id] = 1; });
+    return arr.filter(function (x) {
+      return x && ids[x.blockId] && typeof x.data === 'string' && /^data:[\w\/+.\-]*;base64,/.test(x.data.slice(0, 120));
+    }).map(function (x) {
+      return {
+        meta: {id: str(x.id, 40) || (uid() + uid()), blockId: x.blockId, name: str(x.name, 200) || 'Datei',
+          type: str(x.type, 100) || 'application/octet-stream', size: Number(x.size) || 0, added: Number(x.added) || Date.now(),
+          thumb: (typeof x.thumb === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x.thumb)) ? x.thumb : null},
+        data: x.data
+      };
+    });
+  }
+  function restoreFiles(list) {
+    files = [];
+    if (!db) return Promise.resolve();
+    return dbClear().then(function () {
+      return list.reduce(function (p, x) {
+        return p.then(function () {
+          return fetch(x.data).then(function (r) { return r.blob(); }).then(function (b) {
+            x.meta.size = b.size; return dbPut(x.meta, b);
+          }).then(function () { files.push(x.meta); }).catch(function () {});
+        });
+      }, Promise.resolve());
+    }).catch(function () {});
   }
   $('#file').addEventListener('change', function (ev) {
     var f = ev.target.files && ev.target.files[0]; if (!f) return;
     var r = new FileReader();
     r.onload = function () {
-      try {
-        var c = clean(JSON.parse(r.result));
-        if (!c) throw new Error('format');
-        if (!confirm('Alle aktuellen Daten durch den Inhalt dieser Datei ersetzen?')) return;
-        state = c; editing = {}; save(); closeSheet(); render(); toast('Backup geladen.');
-      } catch (e) { toast('Die Datei ist keine gültige Handbuch-Sicherung.'); }
+      var raw, c;
+      try { raw = JSON.parse(r.result); c = clean(raw); if (!c) throw new Error('format'); }
+      catch (e) { toast('Die Datei ist keine gültige Handbuch-Sicherung.'); return; }
+      if (!confirm('Alle aktuellen Daten durch den Inhalt dieser Datei ersetzen?')) return;
+      var list = cleanFiles(raw.files, c.blocks);
+      state = c; editing = {}; save();
+      restoreFiles(list).then(function () { closeSheet(); render(); toast('Backup geladen.'); });
     };
     r.readAsText(f); ev.target.value = '';
   });
@@ -521,6 +740,18 @@ select.fld{-webkit-appearance:none;appearance:none}
       case 'open-add': closeSheet(); openAdd(); break;
       case 'open-import': openImport(); break;
       case 'open-backup': openBackup(); break;
+      case 'open-file-top': pendingBlock = null; $('#attach').value = ''; $('#attach').click(); break;
+      case 'add-file': pendingBlock = t.dataset.b; $('#attach').value = ''; $('#attach').click(); break;
+      case 'open-file': openFile(t.dataset.fid); break;
+      case 'del-file': deleteFile(t.dataset.fid, false); break;
+      case 'pick-block':
+        if (pickMode && pickMode.type === 'add' && pendingFiles) { var fl = pendingFiles; pendingFiles = null; closeSheet(); addFiles(fl, t.dataset.b); }
+        else if (pickMode && pickMode.type === 'move') moveFile(pickMode.id, t.dataset.b);
+        break;
+      case 'file-open': if (viewing) window.open(viewing.url, '_blank'); break;
+      case 'file-share': shareFile(); break;
+      case 'file-move': if (viewing) { pickMode = {type: 'move', id: viewing.meta.id}; openPick('Verschieben nach', 'Neue Kachel wählen.'); } break;
+      case 'file-delete': if (viewing) deleteFile(viewing.meta.id, true); break;
       case 'close-sheet': closeSheet(); break;
       case 'clear-search': query = ''; qInput.value = ''; render(); qInput.focus(); break;
       case 'restore': state = defaults(); save(); render(); break;
@@ -553,6 +784,8 @@ select.fld{-webkit-appearance:none;appearance:none}
       case 'del-block':
         if (b && confirm('„' + b.title + '“ mit allen Einträgen löschen?')) {
           state.blocks = state.blocks.filter(function (x) { return x.id !== b.id; });
+          filesOf(b.id).forEach(function (f) { if (db) dbDelete(f.id).catch(function () {}); });
+          files = files.filter(function (f) { return f.blockId !== b.id; });
           delete editing[b.id]; save(); render();
         }
         break;
@@ -587,7 +820,7 @@ select.fld{-webkit-appearance:none;appearance:none}
       case 'import-file': $('#file').click(); break;
       case 'reset':
         if (confirm('Wirklich alle Daten löschen und mit leeren Standard-Kacheln neu beginnen?')) {
-          state = defaults(); editing = {}; save(); closeSheet(); render(); toast('Zurückgesetzt.');
+          state = defaults(); editing = {}; wipeFiles(); save(); closeSheet(); render(); toast('Zurückgesetzt.');
         }
         break;
       case 'hide-notice':
@@ -640,6 +873,9 @@ select.fld{-webkit-appearance:none;appearance:none}
   state = load();
   render();
   showNotice();
+  openDB().then(function (d) { db = d; return dbAllMeta(); }).then(function (m) {
+    files = m.sort(function (a, b) { return a.added - b.added; }); render();
+  }).catch(function () { db = null; });
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
