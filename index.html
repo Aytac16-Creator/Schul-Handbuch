@@ -62,7 +62,7 @@ mark{background:var(--mark-bg);color:var(--mark-fg);border-radius:4px;padding:0 
 .searchbox input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:17px;min-height:44px;color:var(--label);-webkit-appearance:none;appearance:none}
 .searchbox input::-webkit-search-cancel-button{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.pill{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:12px;background:var(--card);border:1px solid var(--sep);font-size:15px;font-weight:600}
+.pill{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:12px;background:var(--card);border:1px solid var(--sep);font-size:15px;font-weight:600}
 .pill .lucide{width:20px;height:20px;color:var(--blue)}
 #info{font-size:14px;color:var(--label2);margin-top:8px;min-height:0}
 
@@ -83,7 +83,7 @@ mark{background:var(--mark-bg);color:var(--mark-fg);border-radius:4px;padding:0 
 .row-main{flex:1;min-width:0}
 .lbl{font-size:13px;font-weight:600;color:var(--label2);overflow-wrap:anywhere}
 .val{font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere}
-.val.empty{color:var(--label3)}
+.val.empty{color:var(--label3);font-size:14px}
 .none{padding:14px;color:var(--label2);font-size:15px}
 
 /* Buttons */
@@ -151,6 +151,20 @@ select.fld{-webkit-appearance:none;appearance:none}
 .icons button{min-height:44px;border-radius:12px;background:var(--field);border:1.5px solid transparent;display:grid;place-items:center}
 .icons button.on{border-color:var(--blue);color:var(--blue)}
 
+/* Kompakt, Reihenfolge, Erinnerung */
+.pill[aria-pressed="true"]{border-color:var(--blue)}
+.pill.dot::after{content:"";position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:#ff3b30;border:2px solid var(--bg)}
+.tap{cursor:pointer;min-height:44px;display:flex;flex-direction:column;justify-content:center}
+.th{display:flex;align-items:center;gap:6px}
+.chev{width:20px;height:20px;color:var(--label3);transition:transform .15s;flex:none}
+.card.collapsed .chev{transform:rotate(-90deg)}
+.card.collapsed .card-h{border-bottom:0}
+@media (prefers-reduced-motion:reduce){.chev{transition:none}}
+.movebar{display:flex;align-items:center;gap:4px;padding:2px 6px 2px 14px;border-bottom:1px solid var(--sep)}
+.movebar .sub{flex:1}
+.ib[disabled]{opacity:.3}
+.ebtns{display:flex;flex-direction:column}
+.att-btns{display:flex}
 /* Anhänge */
 .atts{display:flex;flex-wrap:wrap;gap:12px;padding:12px 14px;border-top:1px solid var(--sep)}
 .att{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;padding:0;background:transparent;text-align:center}
@@ -184,7 +198,8 @@ select.fld{-webkit-appearance:none;appearance:none}
       <button class="pill" data-a="open-add"><i data-lucide="plus"></i>Neu anlegen</button>
       <button class="pill" data-a="open-file-top"><i data-lucide="paperclip"></i>Foto oder Datei</button>
       <button class="pill" data-a="open-import"><i data-lucide="clipboard-paste"></i>Text einfügen</button>
-      <button class="pill" data-a="open-backup"><i data-lucide="archive"></i>Sichern</button>
+      <button class="pill" id="backupBtn" data-a="open-backup" aria-label="Sichern"><i data-lucide="archive"></i>Sichern</button>
+      <button class="pill" id="compactBtn" data-a="toggle-compact" aria-pressed="false"><i data-lucide="chevrons-down-up"></i>Kompakt</button>
     </div>
     <div id="info" aria-live="polite"></div>
   </div>
@@ -213,6 +228,7 @@ select.fld{-webkit-appearance:none;appearance:none}
   var $ = function (s) { return document.querySelector(s); };
   var board = $('#board'), qInput = $('#q'), sheetRoot = $('#sheet-root');
   var state, query = '', editing = {}, saveTimer = null;
+  var ui = null, filesReady = false;
   var files = [], db = null, pendingFiles = null, pendingBlock = null, pickMode = null, viewing = null, curUrl = null;
 
   /* ---------- Hilfsfunktionen ---------- */
@@ -310,24 +326,71 @@ select.fld{-webkit-appearance:none;appearance:none}
   }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
 
+  /* ---------- Oberflächen-Zustand (eigener Schlüssel, Daten bleiben unberührt) ---------- */
+  var UIKEY = 'schulhandbuch.ui';
+  function loadUI() {
+    try {
+      var r = JSON.parse(localStorage.getItem(UIKEY) || 'null');
+      if (r && typeof r === 'object') { r.collapsed = r.collapsed || {}; r.created = r.created || Date.now(); r.lastBackup = r.lastBackup || 0; r.snapshot = r.snapshot || ''; return r; }
+    } catch (e) {}
+    return {collapsed: {}, lastBackup: 0, snapshot: '', created: Date.now()};
+  }
+  function saveUI() { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} }
+  function hashStr(t) { var h = 5381; for (var i = 0; i < t.length; i++) { h = ((h << 5) + h + t.charCodeAt(i)) | 0; } return String(h); }
+  function currentSig() {
+    return hashStr(JSON.stringify(state.blocks) + '|' + files.map(function (f) { return f.id + ':' + f.blockId; }).join(','));
+  }
+  function backupDue() { return Date.now() - (ui.lastBackup || ui.created) >= 24 * 3600 * 1000; }
+  function updateBackupDot() {
+    var btn = $('#backupBtn'); if (!btn || !ui) return;
+    var show = filesReady && ui.snapshot !== currentSig() && backupDue();
+    btn.classList.toggle('dot', show);
+    btn.setAttribute('aria-label', show ? 'Sichern, ungesicherte Änderungen' : 'Sichern');
+  }
+  function markBackedUp(sig) { ui.lastBackup = Date.now(); ui.snapshot = sig; saveUI(); updateBackupDot(); }
+  function lastBackupText() {
+    var t = ui.lastBackup ? new Date(ui.lastBackup).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : 'noch nie';
+    return t + (ui.snapshot !== currentSig() ? ', mit ungesicherten Änderungen' : ', alles gesichert');
+  }
+  function updateCompactBtn() {
+    var btn = $('#compactBtn'); if (!btn || !ui) return;
+    var all = state.blocks.length > 0 && state.blocks.every(function (x) { return ui.collapsed[x.id]; });
+    btn.setAttribute('aria-pressed', all ? 'true' : 'false');
+    btn.innerHTML = icon(all ? 'chevrons-up-down' : 'chevrons-down-up') + 'Kompakt';
+  }
+  function dateStamp() {
+    var d = new Date(), days = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return days[d.getDay()] + ', ' + p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.: ';
+  }
+
   /* ---------- Rendering ---------- */
   function entryText(b, e) { return b.type === 'checklist' ? e.text : (e.label + ' ' + e.value); }
 
-  function cardHtml(b, entries, atts, ed, q) {
+  function cardHtml(b, entries, atts, ed, q, col) {
     var isList = b.type === 'checklist';
     var open = isList ? b.entries.filter(function (e) { return !e.done; }).length : 0;
-    var h = '<article class="card acc-' + b.color + '" data-card="' + b.id + '">';
-    h += '<div class="card-h"><span class="chip">' + icon(b.icon) + '</span><div class="t">';
-    if (ed) h += '<input class="fld" data-b="' + b.id + '" data-f="title" value="' + esc(b.title) + '" aria-label="Titel">';
+    var h = '<article class="card acc-' + b.color + (col ? ' collapsed' : '') + '" data-card="' + b.id + '">';
+    h += '<div class="card-h"><span class="chip">' + icon(b.icon) + '</span>';
+    if (ed) h += '<div class="t"><input class="fld" data-b="' + b.id + '" data-f="title" value="' + esc(b.title) + '" aria-label="Titel"></div>';
     else {
-      h += '<h2>' + hl(b.title, q) + '</h2>';
-      if (isList) h += '<div class="sub">' + open + ' offen</div>';
+      var cnt = isList ? open + ' offen' : (col ? b.entries.length + (b.entries.length === 1 ? ' Eintrag' : ' Einträge') : '');
+      if (col && atts.length) cnt += (cnt ? ', ' : '') + atts.length + (atts.length === 1 ? ' Anhang' : ' Anhänge');
+      h += '<div class="t tap" data-a="toggle-collapse" data-b="' + b.id + '" role="button" aria-expanded="' + (!col) + '">' +
+        '<div class="th"><h2>' + hl(b.title, q) + '</h2><i data-lucide="chevron-down" class="chev"></i></div>' +
+        (cnt ? '<div class="sub">' + cnt + '</div>' : '') + '</div>';
     }
-    h += '</div>';
     h += ed
       ? '<button class="txtbtn" data-a="toggle-edit" data-b="' + b.id + '">Fertig</button>'
       : '<button class="ib" data-a="toggle-edit" data-b="' + b.id + '" aria-label="Bearbeiten">' + icon('pencil') + '</button>';
     h += '</div>';
+    if (col) return h + '</article>';
+    if (ed) {
+      var pos = state.blocks.indexOf(b);
+      h += '<div class="movebar"><span class="sub">Reihenfolge der Bereiche</span>' +
+        '<button class="ib" data-a="move-up" data-b="' + b.id + '" aria-label="Nach oben"' + (pos <= 0 ? ' disabled' : '') + '>' + icon('arrow-up') + '</button>' +
+        '<button class="ib" data-a="move-down" data-b="' + b.id + '" aria-label="Nach unten"' + (pos >= state.blocks.length - 1 ? ' disabled' : '') + '>' + icon('arrow-down') + '</button></div>';
+    }
 
     if (!isList && !ed) {
       if (!entries.length) h += '<div class="none">Noch keine Einträge. Oben auf den Stift tippen.</div>';
@@ -345,7 +408,8 @@ select.fld{-webkit-appearance:none;appearance:none}
         h += '<div class="erow"><div class="efields">' +
           '<input class="fld sm" data-b="' + b.id + '" data-e="' + e.id + '" data-f="label" placeholder="Bezeichnung" value="' + esc(e.label) + '" aria-label="Bezeichnung">' +
           '<textarea class="fld" rows="2" data-b="' + b.id + '" data-e="' + e.id + '" data-f="value" placeholder="Inhalt" aria-label="Inhalt">' + esc(e.value) + '</textarea></div>' +
-          '<button class="ib danger" data-a="del-entry" data-b="' + b.id + '" data-e="' + e.id + '" aria-label="Eintrag löschen">' + icon('trash-2') + '</button></div>';
+          '<div class="ebtns"><button class="ib" data-a="date-entry" data-b="' + b.id + '" data-e="' + e.id + '" aria-label="Datum einfügen">' + icon('calendar') + '</button>' +
+          '<button class="ib danger" data-a="del-entry" data-b="' + b.id + '" data-e="' + e.id + '" aria-label="Eintrag löschen">' + icon('trash-2') + '</button></div></div>';
       });
       h += '<button class="addbtn" data-a="add-entry" data-b="' + b.id + '">' + icon('plus') + 'Eintrag hinzufügen</button>';
     }
@@ -382,7 +446,8 @@ select.fld{-webkit-appearance:none;appearance:none}
           if (!entries.length && !atts.length) return;
         }
       }
-      shown++; html += cardHtml(b, entries, atts, ed, q ? query.trim() : '');
+      var col = !q && !ed && !!ui.collapsed[b.id];
+      shown++; html += cardHtml(b, entries, atts, ed, q ? query.trim() : '', col);
     });
     board.innerHTML = html;
     var empty = $('#empty');
@@ -395,6 +460,7 @@ select.fld{-webkit-appearance:none;appearance:none}
     $('#info').textContent = q ? (shown + (shown === 1 ? ' Bereich mit Treffern' : ' Bereiche mit Treffern')) : '';
     $('#qclear').classList.toggle('hidden', !query);
     board.querySelectorAll('textarea').forEach(autosize);
+    updateCompactBtn(); updateBackupDot();
     refreshIcons();
   }
 
@@ -441,7 +507,8 @@ select.fld{-webkit-appearance:none;appearance:none}
 
   function openBackup() {
     openSheet('Sichern & Übertragen',
-      '<p class="hint">Speichert alle Bereiche samt Fotos und Dateien als .json Datei, um den Stand zwischen iPhone und iPad zu übertragen. Mit vielen Fotos wird die Datei groß. Die Datei enthält deine privaten Daten, gib sie nicht weiter.</p>' +
+      '<p class="hint"><b>Letzte Sicherung:</b> ' + lastBackupText() + '</p>' +
+      '<p class="hint">Speichert alle Bereiche samt Fotos und Dateien als .json Datei, um den Stand zwischen iPhone und iPad zu übertragen. Mit vielen Fotos wird die Datei groß. Dateiname: schul-handbuch-sync.json. Die Datei enthält deine privaten Daten, gib sie nicht weiter.</p>' +
       '<div class="btnrow"><button class="sec" data-a="export">Exportieren</button><button class="sec" data-a="import-file">Datei importieren</button></div>' +
       '<p class="hint" style="margin-top:14px">Beim Import werden alle aktuellen Daten ersetzt.</p>' +
       '<div class="flab">Installation</div><p class="hint">In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Nur so löscht Safari deine Daten nicht nach 7 Tagen ohne Nutzung. Danach funktioniert die App auch ohne Empfang.</p>' +
@@ -552,7 +619,8 @@ select.fld{-webkit-appearance:none;appearance:none}
       } else {
         atts.forEach(function (a) {
           h += '<div class="erow att-row"><div class="efields"><div class="val">' + esc(a.name) + '</div><div class="sub">' + fmtSize(a.size) + '</div></div>' +
-            '<button class="ib danger" data-a="del-file" data-fid="' + a.id + '" aria-label="Anhang löschen">' + icon('trash-2') + '</button></div>';
+            '<div class="att-btns"><button class="ib" data-a="move-file" data-fid="' + a.id + '" aria-label="Verschieben">' + icon('move') + '</button>' +
+            '<button class="ib danger" data-a="del-file" data-fid="' + a.id + '" aria-label="Anhang löschen">' + icon('trash-2') + '</button></div></div>';
         });
       }
     }
@@ -669,10 +737,11 @@ select.fld{-webkit-appearance:none;appearance:none}
     })).then(function (list) { return {v: 2, blocks: state.blocks, files: list.filter(Boolean)}; });
   }
   function exportJson() {
+    var sig = currentSig();
     if (files.length) toast('Sicherung wird erstellt ...');
     buildExport().then(function (obj) {
       var json = JSON.stringify(obj, null, files.length ? 0 : 2);
-      var name = 'schul-handbuch-' + new Date().toISOString().slice(0, 10) + '.json';
+      var name = 'schul-handbuch-sync.json';
       var file;
       try { file = new File([json], name, {type: 'application/json'}); }
       catch (e) { file = new Blob([json], {type: 'application/json'}); }
@@ -681,10 +750,10 @@ select.fld{-webkit-appearance:none;appearance:none}
         var url = URL.createObjectURL(file), a = document.createElement('a');
         a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-        toast('Sicherung erstellt.');
+        toast('Sicherung erstellt.'); markBackedUp(sig);
       };
       if (viaShare) {
-        navigator.share({files: [file], title: name}).catch(function (err) {
+        navigator.share({files: [file], title: name}).then(function () { markBackedUp(sig); }).catch(function (err) {
           if (!err || err.name !== 'AbortError') fallback();
         });
       } else fallback();
@@ -727,7 +796,7 @@ select.fld{-webkit-appearance:none;appearance:none}
       if (!confirm('Alle aktuellen Daten durch den Inhalt dieser Datei ersetzen?')) return;
       var list = cleanFiles(raw.files, c.blocks);
       state = c; editing = {}; save();
-      restoreFiles(list).then(function () { closeSheet(); render(); toast('Sicherung geladen.'); });
+      restoreFiles(list).then(function () { markBackedUp(currentSig()); closeSheet(); render(); toast('Sicherung geladen.'); });
     };
     r.readAsText(f); ev.target.value = '';
   });
@@ -740,6 +809,34 @@ select.fld{-webkit-appearance:none;appearance:none}
       case 'open-add': closeSheet(); openAdd(); break;
       case 'open-import': openImport(); break;
       case 'open-backup': openBackup(); break;
+      case 'toggle-compact':
+        var allCol = state.blocks.length > 0 && state.blocks.every(function (x) { return ui.collapsed[x.id]; });
+        if (allCol) ui.collapsed = {}; else state.blocks.forEach(function (x) { ui.collapsed[x.id] = true; });
+        saveUI(); render(); break;
+      case 'toggle-collapse':
+        if (!b || query.trim()) break;
+        if (ui.collapsed[b.id]) delete ui.collapsed[b.id]; else ui.collapsed[b.id] = true;
+        saveUI(); render(); break;
+      case 'move-up':
+      case 'move-down':
+        if (!b) break;
+        var pi = state.blocks.indexOf(b), pj = a === 'move-up' ? pi - 1 : pi + 1;
+        if (pj < 0 || pj >= state.blocks.length) break;
+        state.blocks.splice(pi, 1); state.blocks.splice(pj, 0, b);
+        save(); render();
+        var mc = board.querySelector('[data-card="' + b.id + '"]'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+        break;
+      case 'date-entry':
+        e = b && b.entries.filter(function (x) { return x.id === t.dataset.e; })[0];
+        if (e) {
+          var ta = board.querySelector('textarea[data-e="' + e.id + '"]'), stamp = dateStamp(), cur = ta ? ta.value : e.value;
+          if (cur.indexOf(stamp) !== 0) cur = stamp + cur;
+          e.value = cur;
+          if (ta) { ta.value = cur; autosize(ta); ta.focus(); try { ta.setSelectionRange(stamp.length, stamp.length); } catch (x) {} }
+          save();
+        }
+        break;
+      case 'move-file': pickMode = {type: 'move', id: t.dataset.fid}; openPick('Verschieben nach', 'Neuen Bereich wählen.'); break;
       case 'open-file-top': pendingBlock = null; $('#attach').value = ''; $('#attach').click(); break;
       case 'add-file': pendingBlock = t.dataset.b; $('#attach').value = ''; $('#attach').click(); break;
       case 'open-file': openFile(t.dataset.fid); break;
@@ -770,7 +867,8 @@ select.fld{-webkit-appearance:none;appearance:none}
       case 'add-entry':
         if (!b) break;
         e = b.type === 'checklist' ? {id: uid(), text: '', done: false} : {id: uid(), label: '', value: ''};
-        b.entries.push(e); save(); render();
+        if (b.type === 'checklist') b.entries.push(e); else b.entries.unshift(e);
+        save(); render();
         var f = board.querySelector('[data-e="' + e.id + '"]'); if (f) f.focus();
         break;
       case 'del-entry':
@@ -852,7 +950,7 @@ select.fld{-webkit-appearance:none;appearance:none}
   qInput.addEventListener('input', function () { query = qInput.value; render(); });
   qInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') qInput.blur(); });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeSheet(); });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) save(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) save(); else updateBackupDot(); });
   window.addEventListener('pagehide', save);
 
   /* ---------- Start ---------- */
@@ -871,11 +969,12 @@ select.fld{-webkit-appearance:none;appearance:none}
   }
 
   state = load();
+  ui = loadUI(); saveUI();
   render();
   showNotice();
   openDB().then(function (d) { db = d; return dbAllMeta(); }).then(function (m) {
-    files = m.sort(function (a, b) { return a.added - b.added; }); render();
-  }).catch(function () { db = null; });
+    files = m.sort(function (a, b) { return a.added - b.added; }); filesReady = true; render();
+  }).catch(function () { db = null; filesReady = true; render(); });
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
