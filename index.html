@@ -62,7 +62,8 @@ mark{background:var(--mark-bg);color:var(--mark-fg);border-radius:4px;padding:0 
 
 /* Kopfbereich mit fixierter Suche */
 .top{position:sticky;top:0;z-index:20;background:var(--bg);padding-top:max(10px,env(safe-area-inset-top));padding-bottom:10px;border-bottom:1px solid var(--sep)}
-.top h1{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0 0 8px;line-height:1.2}
+.top h1{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.2;min-width:0;overflow-wrap:anywhere}
+.titlerow{display:flex;align-items:center;gap:2px;margin:0 0 4px}
 .searchbox{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--sep);border-radius:12px;padding:0 2px 0 12px;min-height:48px}
 .searchbox:focus-within{border-color:var(--blue)}
 .searchbox>.lucide{color:var(--label3)}
@@ -218,7 +219,7 @@ body.dragging-now{-webkit-user-select:none;user-select:none}
 
 <header class="top">
   <div class="wrap">
-    <h1>Schul-Handbuch</h1>
+    <div class="titlerow"><h1 id="appTitle">Schul-Handbuch</h1><button class="ib" data-a="rename-app" aria-label="App-Namen ändern"><i data-lucide="pencil"></i></button></div>
     <div class="searchbox">
       <i data-lucide="search"></i>
       <input id="q" type="search" placeholder="Suchen, z. B. Kopierer oder Hausmeister" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Suche">
@@ -801,7 +802,7 @@ body.dragging-now{-webkit-user-select:none;user-select:none}
           return {id: m.id, blockId: m.blockId, name: m.name, type: m.type, size: m.size, added: m.added, thumb: m.thumb, data: d};
         });
       });
-    })).then(function (list) { return {v: 2, blocks: state.blocks, files: list.filter(Boolean)}; });
+    })).then(function (list) { return {v: 2, title: ui.title || '', blocks: state.blocks, files: list.filter(Boolean)}; });
   }
   function exportJson() {
     var sig = currentSig();
@@ -864,6 +865,7 @@ body.dragging-now{-webkit-user-select:none;user-select:none}
       if (!confirm('Alle aktuellen Daten durch den Inhalt dieser Datei ersetzen?')) return;
       var list = cleanFiles(raw.files, c.blocks);
       state = c; editing = {}; save();
+      if (typeof raw.title === 'string' && raw.title.trim()) { ui.title = raw.title.trim().slice(0, 40); saveUI(); applyTitle(); }
       restoreFiles(list).then(function () { markBackedUp(currentSig()); closeSheet(); render(); toast('Sicherung geladen.'); });
     };
     r.readAsText(f); ev.target.value = '';
@@ -943,6 +945,10 @@ body.dragging-now{-webkit-user-select:none;user-select:none}
     var top = rect.bottom + 6; if (top + h > vh - 12) top = rect.top - h - 6; if (top < 12) top = 12;
     pm.style.left = left + 'px'; pm.style.top = top + 'px';
   }
+  function applyTitle() {
+    var t = ui.title || 'Schul-Handbuch';
+    $('#appTitle').textContent = t; document.title = t;
+  }
   function showTip() {
     if (ui.hintLink) return;
     $('#tip').innerHTML = '<div class="notice"><b>Tipp</b>Telefonnummern und E-Mail-Adressen sind antippbar. Es öffnet sich ein Menü mit Anrufen oder E-Mail verfassen und Kopieren.' +
@@ -976,6 +982,16 @@ body.dragging-now{-webkit-user-select:none;user-select:none}
         save(); render();
         var mf = board.querySelector('[data-e="' + moved.id + '"]');
         if (mf && mf.closest('.erow') && mf.closest('.erow').scrollIntoView) mf.closest('.erow').scrollIntoView({block: 'nearest', behavior: 'smooth'});
+        break;
+      case 'rename-app':
+        openSheet('Name der App', '<p class="hint">Dieser Name steht oben in der App. Der Name auf dem Home-Bildschirm wird beim Hinzufügen festgelegt.</p>' +
+          '<div class="flab">Name</div><input id="app-name" class="fld" maxlength="40" autocomplete="off" value="' + esc(ui.title || 'Schul-Handbuch') + '">' +
+          '<button class="primary" data-a="rename-save">Speichern</button>');
+        var an = $('#app-name'); if (an) { an.focus(); an.select(); }
+        break;
+      case 'rename-save':
+        var nv = $('#app-name').value.trim().slice(0, 40);
+        ui.title = nv; saveUI(); applyTitle(); closeSheet(); toast('Name gespeichert.');
         break;
       case 'undo': doUndo(); break;
       case 'hide-tip': ui.hintLink = 1; saveUI(); $('#tip').innerHTML = ''; break;
@@ -1214,7 +1230,7 @@ body.dragging-now{-webkit-user-select:none;user-select:none}
   }
 
   state = load();
-  ui = loadUI(); saveUI();
+  ui = loadUI(); saveUI(); applyTitle();
   render();
   showNotice(); showTip();
   openDB().then(function (d) { db = d; return dbAllMeta(); }).then(function (m) {
