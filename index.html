@@ -188,6 +188,13 @@ select.fld{-webkit-appearance:none;appearance:none}
 #undo.show{display:flex}
 #undo button{min-height:44px;padding:0 14px;border-radius:10px;background:transparent;color:#8ec5ff;font-weight:700}
 @media (prefers-color-scheme:dark){#undo{background:#f5f5f7;color:#111}#undo button{color:#0a63d6}}
+/* Ziehen zum Sortieren */
+.grip{flex:none;align-self:center;display:grid;place-items:center;width:36px;min-height:44px;margin-left:-8px;color:var(--label3);background:transparent;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+.grip .lucide{width:20px;height:20px}
+.erow.dragging{position:relative;z-index:5;background:var(--card);box-shadow:0 6px 20px rgba(0,0,0,.25);border-radius:12px;will-change:transform}
+.erow.shifting{transition:transform .15s}
+@media (prefers-reduced-motion:reduce){.erow.shifting{transition:none}}
+body.dragging-now{-webkit-user-select:none;user-select:none}
 /* Anhänge */
 .atts{display:flex;flex-wrap:wrap;gap:12px;padding:12px 14px;border-top:1px solid var(--sep)}
 .att{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;padding:0;background:transparent;text-align:center}
@@ -273,6 +280,7 @@ select.fld{-webkit-appearance:none;appearance:none}
   }
   /* Symbole (Lucide, ISC-Lizenz), fest eingebunden */
   var ICON_PATHS = {"search":"<circle cx=\"11\" cy=\"11\" r=\"8\" /> <path d=\"m21 21-4.3-4.3\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","paperclip":"<path d=\"M13.234 20.252 21 12.3\" /> <path d=\"m16 6-8.414 8.586a2 2 0 0 0 0 2.828 2 2 0 0 0 2.828 0l8.414-8.586a4 4 0 0 0 0-5.656 4 4 0 0 0-5.656 0l-8.415 8.585a6 6 0 1 0 8.486 8.486\" />","clipboard-paste":"<path d=\"M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z\" /> <path d=\"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10\" /> <path d=\"m17 10 4 4-4 4\" />","archive":"<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\" /> <path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\" /> <path d=\"M10 12h4\" />","chevrons-down-up":"<path d=\"m7 20 5-5 5 5\" /> <path d=\"m7 4 5 5 5-5\" />","chevrons-up-down":"<path d=\"m7 15 5 5 5-5\" /> <path d=\"m7 9 5-5 5 5\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />","copy":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","trash-2":"<path d=\"M3 6h18\" /> <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /> <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /> <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /> <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","arrow-up":"<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />","arrow-down":"<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />","move":"<path d=\"M12 2v20\" /> <path d=\"m15 19-3 3-3-3\" /> <path d=\"m19 9 3 3-3 3\" /> <path d=\"M2 12h20\" /> <path d=\"m5 9-3 3 3 3\" /> <path d=\"m9 5 3-3 3 3\" />","calendar":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" />","file-text":"<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","file":"<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","phone":"<path d=\"M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z\" />","mail":"<rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\" /> <path d=\"m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7\" />","book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />","siren":"<path d=\"M7 18v-6a5 5 0 1 1 10 0v6\" /> <path d=\"M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z\" /> <path d=\"M21 12h1\" /> <path d=\"M18.5 4.5 18 5\" /> <path d=\"M2 12h1\" /> <path d=\"M12 2v1\" /> <path d=\"m4.929 4.929.707.707\" /> <path d=\"M12 12v6\" />","wifi":"<path d=\"M12 20h.01\" /> <path d=\"M2 8.82a15 15 0 0 1 20 0\" /> <path d=\"M5 12.859a10 10 0 0 1 14 0\" /> <path d=\"M8.5 16.429a5 5 0 0 1 7 0\" />","printer":"<path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\" /> <path d=\"M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6\" /> <rect x=\"6\" y=\"14\" width=\"12\" height=\"8\" rx=\"1\" />","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /> <circle cx=\"9\" cy=\"7\" r=\"4\" /> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /> <path d=\"M16 3.13a4 4 0 0 1 0 7.75\" />","door-open":"<path d=\"M13 4h3a2 2 0 0 1 2 2v14\" /> <path d=\"M2 20h3\" /> <path d=\"M13 20h9\" /> <path d=\"M10 12v.01\" /> <path d=\"M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z\" />","repeat":"<path d=\"m17 2 4 4-4 4\" /> <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" /> <path d=\"m7 22-4-4 4-4\" /> <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />","circle-help":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\" /> <path d=\"M12 17h.01\" />","key-round":"<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" /> <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","clipboard-list":"<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" /> <path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" /> <path d=\"M12 11h4\" /> <path d=\"M12 16h4\" /> <path d=\"M8 11h.01\" /> <path d=\"M8 16h.01\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","school":"<path d=\"M14 22v-4a2 2 0 1 0-4 0v4\" /> <path d=\"m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10\" /> <path d=\"M18 5v17\" /> <path d=\"m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6\" /> <path d=\"M6 5v17\" /> <circle cx=\"12\" cy=\"9\" r=\"2\" />","bell":"<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /> <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />","map-pin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />","star":"<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\" />","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />"};
+  ICON_PATHS['grip-vertical'] = '<circle cx="9" cy="12" r="1" /> <circle cx="9" cy="5" r="1" /> <circle cx="9" cy="19" r="1" /> <circle cx="15" cy="12" r="1" /> <circle cx="15" cy="5" r="1" /> <circle cx="15" cy="19" r="1" />';
   function icon(name, cls) {
     var p = Object.prototype.hasOwnProperty.call(ICON_PATHS, name) ? ICON_PATHS[name] : ICON_PATHS.folder;
     return '<svg class="lucide' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
@@ -403,6 +411,9 @@ select.fld{-webkit-appearance:none;appearance:none}
   /* ---------- Rendering ---------- */
   function entryText(b, e) { return b.type === 'checklist' ? e.text : (e.label + ' ' + e.value); }
 
+  function gripHtml(b, e) {
+    return '<button class="grip" data-grip="' + e.id + '" data-b="' + b.id + '" aria-label="Zum Sortieren ziehen">' + icon('grip-vertical') + '</button>';
+  }
   function moveBtns(b, e) {
     var pos = b.entries.indexOf(e);
     return '<button class="ib" data-a="entry-up" data-b="' + b.id + '" data-e="' + e.id + '" aria-label="Nach oben"' + (pos <= 0 ? ' disabled' : '') + '>' + icon('arrow-up') + '</button>' +
@@ -446,7 +457,7 @@ select.fld{-webkit-appearance:none;appearance:none}
     }
     if (!isList && ed) {
       entries.forEach(function (e) {
-        h += '<div class="erow"><div class="efields">' +
+        h += '<div class="erow" data-erow="' + e.id + '">' + gripHtml(b, e) + '<div class="efields">' +
           '<input class="fld sm" data-b="' + b.id + '" data-e="' + e.id + '" data-f="label" placeholder="Bezeichnung" value="' + esc(e.label) + '" aria-label="Bezeichnung">' +
           '<textarea class="fld" rows="2" data-b="' + b.id + '" data-e="' + e.id + '" data-f="value" placeholder="Inhalt" aria-label="Inhalt">' + esc(e.value) + '</textarea></div>' +
           '<div class="ebtns">' + moveBtns(b, e) + '<button class="ib" data-a="date-entry" data-b="' + b.id + '" data-e="' + e.id + '" aria-label="Datum einfügen">' + icon('calendar') + '</button>' +
@@ -464,7 +475,7 @@ select.fld{-webkit-appearance:none;appearance:none}
     }
     if (isList && ed) {
       entries.forEach(function (e) {
-        h += '<div class="erow"><div class="efields"><input class="fld" data-b="' + b.id + '" data-e="' + e.id + '" data-f="text" value="' + esc(e.text) + '" aria-label="Text"></div>' +
+        h += '<div class="erow" data-erow="' + e.id + '">' + gripHtml(b, e) + '<div class="efields"><input class="fld" data-b="' + b.id + '" data-e="' + e.id + '" data-f="text" value="' + esc(e.text) + '" aria-label="Text"></div>' +
           '<div class="ebtns">' + moveBtns(b, e) + '<button class="ib danger" data-a="del-entry" data-b="' + b.id + '" data-e="' + e.id + '" aria-label="Punkt löschen">' + icon('trash-2') + '</button></div></div>';
       });
       h += '<button class="addbtn" data-a="add-entry" data-b="' + b.id + '">' + icon('plus') + 'Punkt hinzufügen</button>';
@@ -1108,6 +1119,73 @@ select.fld{-webkit-appearance:none;appearance:none}
     b.entries.push({id: uid(), text: v, done: false}); save(); render();
     var again = board.querySelector('[data-form][data-b="' + b.id + '"] input'); if (again) again.focus();
   });
+
+  /* ---------- Ziehen zum Sortieren ---------- */
+  var drag = null;
+  function dragUpdate() {
+    if (!drag) return;
+    var d = drag, sy = window.pageYOffset, h = d.pos[d.from].h, last = d.pos.length - 1;
+    var dy = d.y + sy - d.startY;
+    dy = Math.max(d.pos[0].top - d.pos[d.from].top, Math.min(d.pos[last].top + d.pos[last].h - h - d.pos[d.from].top, dy));
+    d.row.style.transform = 'translateY(' + dy + 'px)';
+    var center = d.pos[d.from].top + dy + h / 2, count = 0;
+    d.pos.forEach(function (p, i) { if (i !== d.from && p.top + p.h / 2 < center) count++; });
+    d.to = count;
+    d.rows.forEach(function (r, i) {
+      if (i === d.from) return;
+      var shift = 0;
+      if (d.from < d.to && i > d.from && i <= d.to) shift = -h;
+      else if (d.from > d.to && i >= d.to && i < d.from) shift = h;
+      r.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+    });
+  }
+  function dragTick() {
+    if (!drag) return;
+    var hb = $('.top').getBoundingClientRect().bottom, vh = window.innerHeight, step = 0;
+    if (drag.y < hb + 40) step = -Math.min(16, (hb + 40 - drag.y) / 4 + 2);
+    else if (drag.y > vh - 70) step = Math.min(16, (drag.y - (vh - 70)) / 4 + 2);
+    if (step) window.scrollBy(0, step);
+    dragUpdate();
+    drag.raf = requestAnimationFrame(dragTick);
+  }
+  function dragEnd(commit) {
+    if (!drag) return;
+    var d = drag; drag = null; cancelAnimationFrame(d.raf);
+    try { d.grip.releasePointerCapture(d.pid); } catch (e) {}
+    document.body.classList.remove('dragging-now');
+    if (commit && d.to !== d.from) {
+      var ids = d.rows.map(function (r) { return r.dataset.erow; }), mid = ids.splice(d.from, 1)[0];
+      ids.splice(d.to, 0, mid);
+      var byId = {}; d.b.entries.forEach(function (x) { byId[x.id] = x; });
+      var next = ids.map(function (id) { return byId[id]; }).filter(Boolean);
+      if (next.length === d.b.entries.length) { d.b.entries = next; save(); }
+    }
+    render();
+  }
+  board.addEventListener('pointerdown', function (ev) {
+    var grip = ev.target.closest && ev.target.closest('[data-grip]');
+    if (!grip || drag || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    var card = grip.closest('.card'), row = grip.closest('.erow'), b = getBlock(grip.dataset.b);
+    if (!card || !row || !b) return;
+    ev.preventDefault();
+    var rows = [].slice.call(card.querySelectorAll('.erow[data-erow]')), sy = window.pageYOffset;
+    drag = {
+      grip: grip, b: b, row: row, rows: rows, from: rows.indexOf(row), to: rows.indexOf(row),
+      startY: ev.clientY + sy, y: ev.clientY, pid: ev.pointerId,
+      pos: rows.map(function (r) { var rc = r.getBoundingClientRect(); return {top: rc.top + sy, h: rc.height}; })
+    };
+    try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
+    row.classList.add('dragging');
+    rows.forEach(function (r) { if (r !== row) r.classList.add('shifting'); });
+    document.body.classList.add('dragging-now');
+    drag.raf = requestAnimationFrame(dragTick);
+  });
+  board.addEventListener('pointermove', function (ev) {
+    if (!drag || ev.pointerId !== drag.pid) return;
+    drag.y = ev.clientY; dragUpdate();
+  });
+  board.addEventListener('pointerup', function (ev) { if (drag && ev.pointerId === drag.pid) dragEnd(true); });
+  board.addEventListener('pointercancel', function (ev) { if (drag && ev.pointerId === drag.pid) dragEnd(false); });
 
   qInput.addEventListener('input', function () { query = qInput.value; render(); });
   qInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') qInput.blur(); });
