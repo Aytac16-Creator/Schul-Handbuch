@@ -14,9 +14,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 <style>
+*,*::before,*::after{box-sizing:border-box}
+h1,h2,h3,p{margin:0}
+button,input,select,textarea{font-family:inherit;font-size:100%;line-height:inherit;color:inherit;margin:0;padding:0}
+button{background:transparent;-webkit-appearance:button;appearance:button}
+svg,img{display:block;max-width:100%}
+textarea{resize:vertical}
+::placeholder{color:var(--label3);opacity:1}
+.hidden{display:none!important}
+html{touch-action:manipulation}
 :root{
   --bg:#f2f2f7; --card:#ffffff; --field:#f2f2f7;
   --label:#111114; --label2:#4a4a52; --label3:#6e6e76;
@@ -165,6 +172,22 @@ select.fld{-webkit-appearance:none;appearance:none}
 .ib[disabled]{opacity:.3}
 .ebtns{display:flex;flex-direction:column}
 .att-btns{display:flex}
+/* Antippbare Links, Menü, Rückgängig */
+.lnk{display:inline-block;padding:8px 2px;margin:-8px 0;color:var(--blue);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
+.pm-scrim{position:fixed;inset:0;z-index:80;background:transparent}
+.pm{position:fixed;z-index:81;width:240px;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);box-shadow:0 8px 30px rgba(0,0,0,.22);border:1px solid rgba(0,0,0,.08);animation:pop .12s ease-out;transform-origin:top center}
+.pm-h{padding:10px 16px 8px;font-size:13px;color:var(--label2);border-bottom:1px solid var(--sep);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-i{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;font-size:17px;color:var(--label);text-decoration:none;text-align:left;background:transparent}
+.pm-i+.pm-i{border-top:1px solid var(--sep)}
+.pm-i:active{background:var(--field)}
+.pm-i .lucide{width:20px;height:20px;color:var(--label2)}
+@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pm{animation:none}}
+@media (prefers-color-scheme:dark){.pm{background:rgba(44,44,46,.9);border-color:rgba(255,255,255,.1)}}
+#undo{position:fixed;left:50%;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 60px);transform:translateX(-50%);display:none;align-items:center;gap:8px;background:#222;color:#fff;padding:4px 4px 4px 16px;border-radius:14px;font-size:15px;z-index:70;max-width:92vw}
+#undo.show{display:flex}
+#undo button{min-height:44px;padding:0 14px;border-radius:10px;background:transparent;color:#8ec5ff;font-weight:700}
+@media (prefers-color-scheme:dark){#undo{background:#f5f5f7;color:#111}#undo button{color:#0a63d6}}
 /* Anhänge */
 .atts{display:flex;flex-wrap:wrap;gap:12px;padding:12px 14px;border-top:1px solid var(--sep)}
 .att{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;padding:0;background:transparent;text-align:center}
@@ -207,12 +230,15 @@ select.fld{-webkit-appearance:none;appearance:none}
 
 <div class="wrap">
   <div id="notice"></div>
+  <div id="tip"></div>
   <main id="board" class="board"></main>
   <div id="empty" class="empty-state hidden"></div>
 </div>
 
 <div id="sheet-root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="undo" role="status" aria-live="polite"></div>
+<div id="menu-root"></div>
 <input type="file" id="file" accept=".json,application/json" class="hidden">
 <input type="file" id="attach" accept="image/*,application/pdf,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt" multiple class="hidden">
 
@@ -229,6 +255,7 @@ select.fld{-webkit-appearance:none;appearance:none}
   var board = $('#board'), qInput = $('#q'), sheetRoot = $('#sheet-root');
   var state, query = '', editing = {}, saveTimer = null;
   var ui = null, filesReady = false;
+  var undoRec = null, undoTimer = null, menuCtx = null;
   var files = [], db = null, pendingFiles = null, pendingBlock = null, pickMode = null, viewing = null, curUrl = null;
 
   /* ---------- Hilfsfunktionen ---------- */
@@ -244,8 +271,17 @@ select.fld{-webkit-appearance:none;appearance:none}
     var re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
     return text.split(re).map(function (p, i) { return i % 2 ? '<mark>' + esc(p) + '</mark>' : esc(p); }).join('');
   }
-  function icon(name) { return '<i data-lucide="' + esc(name) + '"></i>'; }
-  function refreshIcons() { try { if (window.lucide) window.lucide.createIcons(); } catch (e) {} }
+  /* Symbole (Lucide, ISC-Lizenz), fest eingebunden */
+  var ICON_PATHS = {"search":"<circle cx=\"11\" cy=\"11\" r=\"8\" /> <path d=\"m21 21-4.3-4.3\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","paperclip":"<path d=\"M13.234 20.252 21 12.3\" /> <path d=\"m16 6-8.414 8.586a2 2 0 0 0 0 2.828 2 2 0 0 0 2.828 0l8.414-8.586a4 4 0 0 0 0-5.656 4 4 0 0 0-5.656 0l-8.415 8.585a6 6 0 1 0 8.486 8.486\" />","clipboard-paste":"<path d=\"M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z\" /> <path d=\"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10\" /> <path d=\"m17 10 4 4-4 4\" />","archive":"<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\" /> <path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\" /> <path d=\"M10 12h4\" />","chevrons-down-up":"<path d=\"m7 20 5-5 5 5\" /> <path d=\"m7 4 5 5 5-5\" />","chevrons-up-down":"<path d=\"m7 15 5 5 5-5\" /> <path d=\"m7 9 5-5 5 5\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />","copy":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","trash-2":"<path d=\"M3 6h18\" /> <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /> <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /> <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /> <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","arrow-up":"<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />","arrow-down":"<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />","move":"<path d=\"M12 2v20\" /> <path d=\"m15 19-3 3-3-3\" /> <path d=\"m19 9 3 3-3 3\" /> <path d=\"M2 12h20\" /> <path d=\"m5 9-3 3 3 3\" /> <path d=\"m9 5 3-3 3 3\" />","calendar":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" />","file-text":"<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","file":"<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","phone":"<path d=\"M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z\" />","mail":"<rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\" /> <path d=\"m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7\" />","book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />","siren":"<path d=\"M7 18v-6a5 5 0 1 1 10 0v6\" /> <path d=\"M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z\" /> <path d=\"M21 12h1\" /> <path d=\"M18.5 4.5 18 5\" /> <path d=\"M2 12h1\" /> <path d=\"M12 2v1\" /> <path d=\"m4.929 4.929.707.707\" /> <path d=\"M12 12v6\" />","wifi":"<path d=\"M12 20h.01\" /> <path d=\"M2 8.82a15 15 0 0 1 20 0\" /> <path d=\"M5 12.859a10 10 0 0 1 14 0\" /> <path d=\"M8.5 16.429a5 5 0 0 1 7 0\" />","printer":"<path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\" /> <path d=\"M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6\" /> <rect x=\"6\" y=\"14\" width=\"12\" height=\"8\" rx=\"1\" />","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /> <circle cx=\"9\" cy=\"7\" r=\"4\" /> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /> <path d=\"M16 3.13a4 4 0 0 1 0 7.75\" />","door-open":"<path d=\"M13 4h3a2 2 0 0 1 2 2v14\" /> <path d=\"M2 20h3\" /> <path d=\"M13 20h9\" /> <path d=\"M10 12v.01\" /> <path d=\"M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z\" />","repeat":"<path d=\"m17 2 4 4-4 4\" /> <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" /> <path d=\"m7 22-4-4 4-4\" /> <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />","circle-help":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\" /> <path d=\"M12 17h.01\" />","key-round":"<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" /> <circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","clipboard-list":"<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" /> <path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" /> <path d=\"M12 11h4\" /> <path d=\"M12 16h4\" /> <path d=\"M8 11h.01\" /> <path d=\"M8 16h.01\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","school":"<path d=\"M14 22v-4a2 2 0 1 0-4 0v4\" /> <path d=\"m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10\" /> <path d=\"M18 5v17\" /> <path d=\"m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6\" /> <path d=\"M6 5v17\" /> <circle cx=\"12\" cy=\"9\" r=\"2\" />","bell":"<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /> <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />","map-pin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />","star":"<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\" />","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />"};
+  function icon(name, cls) {
+    var p = Object.prototype.hasOwnProperty.call(ICON_PATHS, name) ? ICON_PATHS[name] : ICON_PATHS.folder;
+    return '<svg class="lucide' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+  }
+  function refreshIcons() {
+    document.querySelectorAll('i[data-lucide]').forEach(function (el) {
+      el.outerHTML = icon(el.getAttribute('data-lucide'), el.getAttribute('class') || '');
+    });
+  }
   function getBlock(id) { return state.blocks.filter(function (b) { return b.id === id; })[0]; }
   function norm(s) {
     return String(s).toLowerCase().replace(/^\s*\d+[.)]\s*/, '').replace(/&/g, ' und ')
@@ -377,7 +413,7 @@ select.fld{-webkit-appearance:none;appearance:none}
       var cnt = isList ? open + ' offen' : (col ? b.entries.length + (b.entries.length === 1 ? ' Eintrag' : ' Einträge') : '');
       if (col && atts.length) cnt += (cnt ? ', ' : '') + atts.length + (atts.length === 1 ? ' Anhang' : ' Anhänge');
       h += '<div class="t tap" data-a="toggle-collapse" data-b="' + b.id + '" role="button" aria-expanded="' + (!col) + '">' +
-        '<div class="th"><h2>' + hl(b.title, q) + '</h2><i data-lucide="chevron-down" class="chev"></i></div>' +
+        '<div class="th"><h2>' + hl(b.title, q) + '</h2>' + icon('chevron-down', 'chev') + '</div>' +
         (cnt ? '<div class="sub">' + cnt + '</div>' : '') + '</div>';
     }
     h += ed
@@ -398,7 +434,7 @@ select.fld{-webkit-appearance:none;appearance:none}
         var has = !!e.value;
         h += '<div class="row"><div class="row-main"' + (has ? '' : ' data-a="toggle-edit" data-b="' + b.id + '"') + '>';
         if (e.label) h += '<div class="lbl">' + hl(e.label, q) + '</div>';
-        h += '<div class="val' + (has ? '' : ' empty') + '">' + (has ? hl(e.value, q) : 'Noch leer, zum Eintragen tippen') + '</div></div>';
+        h += '<div class="val' + (has ? '' : ' empty') + '">' + (has ? richText(e.value, q) : 'Noch leer, zum Eintragen tippen') + '</div></div>';
         if (has) h += '<button class="ib" data-a="copy" data-b="' + b.id + '" data-e="' + e.id + '" aria-label="Kopieren">' + icon('copy') + '</button>';
         h += '</div>';
       });
@@ -601,7 +637,18 @@ select.fld{-webkit-appearance:none;appearance:none}
     t.objectStore('meta').clear(); t.objectStore('blobs').clear();
     return done(t);
   }
-  function wipeFiles() { files = []; if (db) dbClear().catch(function () {}); }
+  function dbDeleteMeta(id) { var t = db.transaction('meta', 'readwrite'); t.objectStore('meta').delete(id); return done(t); }
+  function dbDeleteBlob(id) { var t = db.transaction('blobs', 'readwrite'); t.objectStore('blobs').delete(id); return done(t); }
+  function cleanOrphans() {
+    return req(db.transaction('blobs').objectStore('blobs').getAllKeys()).then(function (keys) {
+      var gone = keys.filter(function (k) { return !fileMeta(k); });
+      if (!gone.length) return;
+      var t = db.transaction('blobs', 'readwrite');
+      gone.forEach(function (k) { t.objectStore('blobs').delete(k); });
+      return done(t);
+    });
+  }
+  function wipeFiles() { clearTimeout(undoTimer); undoRec = null; hideUndo(); files = []; if (db) dbClear().catch(function () {}); }
   function filesOf(blockId) { return files.filter(function (f) { return f.blockId === blockId; }); }
   function fileMeta(id) { return files.filter(function (f) { return f.id === id; })[0]; }
   function fileIcon(m) { return /pdf|text/.test(m.type) ? 'file-text' : (/^image\//.test(m.type) ? 'image' : 'file'); }
@@ -699,13 +746,17 @@ select.fld{-webkit-appearance:none;appearance:none}
     if (file && navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file], title: m.name}).catch(function () {}); return; }
     var a = document.createElement('a'); a.href = viewing.url; a.download = m.name; document.body.appendChild(a); a.click(); a.remove();
   }
+  function removeFilesSoft(list) {
+    var ids = {}; list.forEach(function (m) { ids[m.id] = 1; });
+    files = files.filter(function (f) { return !ids[f.id]; });
+    if (db) list.forEach(function (m) { dbDeleteMeta(m.id).catch(function () {}); });
+  }
   function deleteFile(id, fromViewer) {
-    if (!confirm('Diesen Anhang löschen?')) return;
-    dbDelete(id).then(function () {
-      files = files.filter(function (f) { return f.id !== id; });
-      if (fromViewer) closeSheet();
-      render(); toast('Gelöscht.');
-    }).catch(function () { toast('Löschen nicht möglich.'); });
+    var m = fileMeta(id); if (!m) return;
+    pushUndo('Anhang gelöscht', [m]);
+    removeFilesSoft([m]);
+    if (fromViewer) closeSheet();
+    render();
   }
   function moveFile(id, blockId) {
     var m = fileMeta(id); if (!m) return;
@@ -774,6 +825,7 @@ select.fld{-webkit-appearance:none;appearance:none}
     });
   }
   function restoreFiles(list) {
+    clearTimeout(undoTimer); undoRec = null; hideUndo();
     files = [];
     if (!db) return Promise.resolve();
     return dbClear().then(function () {
@@ -801,6 +853,86 @@ select.fld{-webkit-appearance:none;appearance:none}
     r.readAsText(f); ev.target.value = '';
   });
 
+  /* ---------- Rückgängig ---------- */
+  function hideUndo() { var u = $('#undo'); u.classList.remove('show'); u.innerHTML = ''; }
+  function commitUndo() {
+    clearTimeout(undoTimer);
+    if (undoRec) {
+      if (db) undoRec.files.forEach(function (m) { dbDeleteBlob(m.id).catch(function () {}); });
+      undoRec = null;
+    }
+    hideUndo();
+  }
+  function pushUndo(label, removed) {
+    commitUndo();
+    undoRec = {snap: JSON.stringify(state), files: removed || []};
+    var u = $('#undo');
+    u.innerHTML = '<span>' + esc(label) + '</span><button data-a="undo">Rückgängig</button>';
+    u.classList.add('show');
+    undoTimer = setTimeout(commitUndo, 10000);
+  }
+  function doUndo() {
+    if (!undoRec) return;
+    var rec = undoRec; undoRec = null; clearTimeout(undoTimer); hideUndo();
+    var c = clean(JSON.parse(rec.snap)); if (c) state = c;
+    rec.files.forEach(function (m) {
+      if (!fileMeta(m.id)) { files.push(m); if (db) dbPut(m, null).catch(function () {}); }
+    });
+    files.sort(function (x, y) { return x.added - y.added; });
+    save(); render(); toast('Wiederhergestellt.');
+  }
+
+  /* ---------- Antippbare Nummern und Adressen ---------- */
+  function scanLinks(text) {
+    var list = [], m, re = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/g;
+    while ((m = re.exec(text))) list.push({i: m.index, len: m[0].length, kind: 'mail', val: m[0]});
+    re = /\+?\d[\d \u00a0\/().\-]{4,}\d/g;
+    while ((m = re.exec(text))) {
+      var raw = m[0], base = m.index, start = 0, sep = / \/ /g, mm, segs = [];
+      while ((mm = sep.exec(raw))) { segs.push([start, mm.index]); start = mm.index + mm[0].length; }
+      segs.push([start, raw.length]);
+      segs.forEach(function (sg) {
+        var part = raw.slice(sg[0], sg[1]), lead = part.match(/^[^\d+]*/)[0].length, trail = part.match(/[^\d]*$/)[0].length;
+        var core = part.slice(lead, part.length - trail); if (!core) return;
+        var a = base + sg[0] + lead, z = a + core.length, digits = core.replace(/\D/g, '');
+        if (/^\d{1,2}\.\d{1,2}\.(\d{2}|\d{4})?$/.test(core.replace(/\s/g, ''))) return;
+        if (digits.length < 5 || digits.length > 15) return;
+        if (!(digits.length >= 7 || /^[+0]/.test(core))) return;
+        if (list.some(function (x) { return x.kind === 'mail' && a < x.i + x.len && z > x.i; })) return;
+        list.push({i: a, len: core.length, kind: 'tel', val: (core.charAt(0) === '+' ? '+' : '') + digits});
+      });
+    }
+    return list.sort(function (x, y) { return x.i - y.i; });
+  }
+  function richText(text, q) {
+    var out = '', pos = 0;
+    scanLinks(text).forEach(function (m) {
+      out += hl(text.slice(pos, m.i), q) +
+        '<span class="lnk" role="button" tabindex="0" data-a="link-tap" data-kind="' + m.kind + '" data-val="' + esc(m.val) + '">' + hl(text.slice(m.i, m.i + m.len), q) + '</span>';
+      pos = m.i + m.len;
+    });
+    return out + hl(text.slice(pos), q);
+  }
+  function closeMenu() { var r = $('#menu-root'); if (r) r.innerHTML = ''; menuCtx = null; }
+  function openLinkMenu(el) {
+    var kind = el.dataset.kind, val = el.dataset.val, label = el.textContent, isTel = kind === 'tel';
+    menuCtx = {kind: kind, val: val, label: label};
+    var rect = el.getBoundingClientRect(), root = $('#menu-root');
+    root.innerHTML = '<div class="pm-scrim" data-a="close-menu"></div><div class="pm" role="menu">' +
+      '<div class="pm-h">' + esc(label) + '</div>' +
+      '<a class="pm-i" role="menuitem" href="' + (isTel ? 'tel:' : 'mailto:') + esc(val) + '" data-a="menu-go"><span>' + (isTel ? 'Anrufen' : 'E-Mail verfassen') + '</span>' + icon(isTel ? 'phone' : 'mail') + '</a>' +
+      '<button class="pm-i" role="menuitem" data-a="menu-copy-link"><span>Kopieren</span>' + icon('copy') + '</button></div>';
+    var pm = root.querySelector('.pm'), w = pm.offsetWidth, h = pm.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    var left = Math.max(12, Math.min(rect.left + rect.width / 2 - w / 2, vw - w - 12));
+    var top = rect.bottom + 6; if (top + h > vh - 12) top = rect.top - h - 6; if (top < 12) top = 12;
+    pm.style.left = left + 'px'; pm.style.top = top + 'px';
+  }
+  function showTip() {
+    if (ui.hintLink) return;
+    $('#tip').innerHTML = '<div class="notice"><b>Tipp</b>Telefonnummern und E-Mail-Adressen sind antippbar. Es öffnet sich ein Menü mit Anrufen oder E-Mail verfassen und Kopieren.' +
+      '<div class="btnrow"><button class="sec" data-a="hide-tip">Verstanden</button></div></div>';
+  }
+
   /* ---------- Aktionen ---------- */
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-a]'); if (!t) return;
@@ -809,6 +941,17 @@ select.fld{-webkit-appearance:none;appearance:none}
       case 'open-add': closeSheet(); openAdd(); break;
       case 'open-import': openImport(); break;
       case 'open-backup': openBackup(); break;
+      case 'link-tap': openLinkMenu(t); break;
+      case 'close-menu': closeMenu(); break;
+      case 'menu-go': setTimeout(closeMenu, 200); break;
+      case 'menu-copy-link':
+        if (menuCtx) {
+          var cv = menuCtx.kind === 'tel' ? menuCtx.label : menuCtx.val;
+          copyText(cv).then(function (ok) { closeMenu(); toast(ok ? 'Kopiert.' : 'Kopieren nicht möglich.'); });
+        }
+        break;
+      case 'undo': doUndo(); break;
+      case 'hide-tip': ui.hintLink = 1; saveUI(); $('#tip').innerHTML = ''; break;
       case 'toggle-compact':
         var allCol = state.blocks.length > 0 && state.blocks.every(function (x) { return ui.collapsed[x.id]; });
         if (allCol) ui.collapsed = {}; else state.blocks.forEach(function (x) { ui.collapsed[x.id] = true; });
@@ -873,17 +1016,20 @@ select.fld{-webkit-appearance:none;appearance:none}
         break;
       case 'del-entry':
         if (!b) break;
+        pushUndo('Eintrag gelöscht');
         b.entries = b.entries.filter(function (x) { return x.id !== t.dataset.e; });
         save(); render(); break;
       case 'clear-done':
         if (!b) break;
+        pushUndo('Erledigte Punkte entfernt');
         b.entries = b.entries.filter(function (x) { return !x.done; });
-        save(); render(); toast('Erledigte Punkte entfernt.'); break;
+        save(); render(); break;
       case 'del-block':
         if (b && confirm('„' + b.title + '“ mit allen Einträgen löschen?')) {
+          var gone = filesOf(b.id);
+          pushUndo('Bereich gelöscht', gone);
           state.blocks = state.blocks.filter(function (x) { return x.id !== b.id; });
-          filesOf(b.id).forEach(function (f) { if (db) dbDelete(f.id).catch(function () {}); });
-          files = files.filter(function (f) { return f.blockId !== b.id; });
+          removeFilesSoft(gone);
           delete editing[b.id]; save(); render();
         }
         break;
@@ -949,7 +1095,12 @@ select.fld{-webkit-appearance:none;appearance:none}
 
   qInput.addEventListener('input', function () { query = qInput.value; render(); });
   qInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') qInput.blur(); });
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeSheet(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { closeSheet(); closeMenu(); } });
+  board.addEventListener('keydown', function (ev) {
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('lnk')) { ev.preventDefault(); ev.target.click(); }
+  });
+  window.addEventListener('scroll', function () { if (menuCtx) closeMenu(); }, {passive: true});
+  window.addEventListener('resize', function () { if (menuCtx) closeMenu(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) save(); else updateBackupDot(); });
   window.addEventListener('pagehide', save);
 
@@ -971,9 +1122,10 @@ select.fld{-webkit-appearance:none;appearance:none}
   state = load();
   ui = loadUI(); saveUI();
   render();
-  showNotice();
+  showNotice(); showTip();
   openDB().then(function (d) { db = d; return dbAllMeta(); }).then(function (m) {
     files = m.sort(function (a, b) { return a.added - b.added; }); filesReady = true; render();
+    cleanOrphans().catch(function () {});
   }).catch(function () { db = null; filesReady = true; render(); });
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator) {
